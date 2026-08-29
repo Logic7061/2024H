@@ -1,41 +1,62 @@
-## Example Summary
+# 2024H — MSPM0G3507 姿态辅助循迹小车
 
-Empty project using DriverLib.
-This example shows a basic empty project using DriverLib with just main file
-and SysConfig initialization.
+基于 TI MSPM0G3507 的双电机循迹小车工程。项目将八路灰度阵列、WIT 姿态传感器、编码器和 Yaw 闭环控制组合为多段路径状态机，可完成循线、定角转向、定距前进、路口检测及声光提示。
 
-## Peripherals & Pin Assignments
+## 主要功能
 
-| Peripheral | Pin | Function |
-| --- | --- | --- |
-| SYSCTL |  |  |
-| DEBUGSS | PA20 | Debug Clock |
-| DEBUGSS | PA19 | Debug Data In Out |
+- 八路灰度传感器的模拟采样、黑白标定、归一化和数字状态输出。
+- 基于位置权重计算轨迹偏差，并将偏差映射为目标航向。
+- WIT 姿态模块通过 UART + DMA 接收 Pitch、Roll、Yaw、加速度和角速度数据。
+- Yaw PID 闭环控制左右电机差速，处理跨越 ±180° 的角度环绕。
+- 编码器计数用于定距直行，支持定角左转、右转和组合路线。
+- 蜂鸣器、指示灯和 RGB LED 提供路口、模式及运行状态反馈。
+- S2 选择 6 个入口模式；运行状态机可继续进入内部状态 6–8 完成复合动作。
 
-## BoosterPacks, Board Resources & Jumper Settings
+## 硬件与主要引脚
 
-Visit [LP_MSPM0G3507](https://www.ti.com/tool/LP-MSPM0G3507) for LaunchPad information, including user guide and hardware files.
+| 模块 | MSPM0G3507 资源/引脚 |
+| --- | --- |
+| 调试串口 UART0 | TX `PA10`，RX `PA11`，115200 baud |
+| WIT 姿态串口 | UART1 RX `PB7`，115200 baud，DMA RX |
+| 灰度传感器 ADC | `PA27` / ADC0 |
+| 灰度地址选择 | `PB19`、`PA22`、`PB3` |
+| 电机 PWM | `PA8`、`PB2` |
+| 电机方向 | 左轮 `PB24`/`PB9`，右轮 `PB18`/`PA24` |
+| 左轮编码器 | `PA16` 上升沿中断 |
+| 按键 | S2 `PB21`，S1 `PA18` |
+| 蜂鸣器 | `PB16` |
+| SWD | SWCLK `PA20`，SWDIO `PA19` |
 
-| Pin | Peripheral | Function | LaunchPad Pin | LaunchPad Settings |
-| --- | --- | --- | --- | --- |
-| PA20 | DEBUGSS | SWCLK | N/A | <ul><li>PA20 is used by SWD during debugging<br><ul><li>`J101 15:16 ON` Connect to XDS-110 SWCLK while debugging<br><li>`J101 15:16 OFF` Disconnect from XDS-110 SWCLK if using pin in application</ul></ul> |
-| PA19 | DEBUGSS | SWDIO | N/A | <ul><li>PA19 is used by SWD during debugging<br><ul><li>`J101 13:14 ON` Connect to XDS-110 SWDIO while debugging<br><li>`J101 13:14 OFF` Disconnect from XDS-110 SWDIO if using pin in application</ul></ul> |
+完整外设、时钟和引脚配置以 [`empty.syscfg`](empty.syscfg) 为准。
 
-### Device Migration Recommendations
-This project was developed for a superset device included in the LP_MSPM0G3507 LaunchPad. Please
-visit the [CCS User's Guide](https://software-dl.ti.com/msp430/esd/MSPM0-SDK/latest/docs/english/tools/ccs_ide_guide/doc_guide/doc_guide-srcs/ccs_ide_guide.html#sysconfig-project-migration)
-for information about migrating to other MSPM0 devices.
+## 目录结构
 
-### Low-Power Recommendations
-TI recommends to terminate unused pins by setting the corresponding functions to
-GPIO and configure the pins to output low or input with internal
-pullup/pulldown resistor.
+| 路径 | 内容 |
+| --- | --- |
+| `empty.c` | 主程序、PID、循迹算法、编码器控制与路线状态机 |
+| `MOTOR/` | 双电机方向和 PWM 驱动 |
+| `track/track.*` | 八路灰度采样、标定和数字化处理 |
+| `track/wit.*` | WIT UART/DMA 接收和姿态数据解析 |
+| `targetConfigs/` | CCS 调试目标配置 |
 
-SysConfig allows developers to easily configure unused pins by selecting **Board**→**Configure Unused Pins**.
+## 构建与下载
 
-For more information about jumper configuration to achieve low-power using the
-MSPM0 LaunchPad, please visit the [LP-MSPM0G3507 User's Guide](https://www.ti.com/lit/slau873).
+1. 安装 Code Composer Studio、MSPM0 SDK 及 SysConfig。
+2. 在 CCS 中选择 **File → Import Projects from File System**，导入仓库根目录。
+3. 打开 `empty.syscfg`，确认目标器件、UART、DMA、ADC、PWM 和 GPIO 配置。
+4. 编译 `Debug` 或 `Release` 配置。
+5. 通过 XDS110/SWD 下载到开发板。
 
-## Example Usage
+构建输出已由 `.gitignore` 排除，不需要提交 `Debug/`、`Release/`、`.out`、`.map` 或 `.bin` 文件。
 
-Compile, load and run the example.
+## 使用与调参
+
+- S2 循环选择入口模式，RGB LED 显示模式；S1 启动当前路线。
+- `white`、`black` 数组是当前场地的灰度标定值，更换赛道或传感器高度后必须重新采样。
+- `PID_Init()` 调用处保存不同阶段的控制参数；更换电机、电池或载重后需要重新整定。
+- WIT 模块必须配置为与工程一致的 115200 baud，并确认 Yaw 正方向与转向函数一致。
+- 第一次运行前应架空车轮，验证左右电机方向、编码器计数和急停行为。
+
+## 第三方声明
+
+工程源自 TI MSPM0 DriverLib 示例结构，并包含姿态传感器相关代码。各文件中的原始版权和许可声明必须保留；本仓库不以单一许可证覆盖这些第三方内容。
