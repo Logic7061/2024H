@@ -1,0 +1,10 @@
+/Debug/
+/Release/
+*.obj
+*.o
+*.d
+*.out
+*.map
+*.hex
+*.bin
+*.log
